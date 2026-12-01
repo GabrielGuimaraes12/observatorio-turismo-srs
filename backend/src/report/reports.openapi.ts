@@ -1,6 +1,4 @@
 import { applyDecorators } from '@nestjs/common';
-import { CreateReportDto } from './create-report.dto.js';
-import { UpdateReportDto } from './update-report.dto.js';
 import {
   ApiOperation,
   ApiBody,
@@ -122,7 +120,8 @@ The request must use multipart/form-data and include a PDF file in the "file" fi
 - Maximum size: 10 MB.
 - The backend generates the file reference automatically.
 
-The period field, when provided, must contain a valid JSON string representing the report period.
+When provided, period must be a JSON string with startDate and endDate in ISO format.
+The API creates or reuses the period by those dates.
 
 The published field accepts the strings "true" or "false". It defaults to false.
 
@@ -176,13 +175,10 @@ The authorId is set automatically from the caller's token. It cannot be chosen b
       description: 'Missing or invalid bearer token, or deactivated account.',
     }),
     ApiForbiddenResponse({
-      description: 'Caller is not ADMIN or BUSINESS.',
+      description: 'Caller lacks permission, or a BUSINESS caller tried to publish the report.',
     }),
     ApiBadRequestResponse({
       description: 'DTO validation failed or PDF file is invalid.',
-    }),
-    ApiNotFoundResponse({
-      description: 'The referenced period or sector does not exist.',
     }),
   );
 
@@ -205,13 +201,12 @@ All fields are optional. Omitting a field leaves it unchanged.
 - If no new file is sent, the existing PDF is preserved.
 - If a new file is sent, it replaces the previous PDF.
 
-The period field, when provided, must contain a valid JSON string representing the report period.
+When provided, period must be a JSON string with startDate and endDate in ISO format.
+The API creates or reuses the period by those dates. Omitting period preserves the current period.
 
 The published field accepts the strings "true" or "false".
 
 **Publishing a draft:** set published to "true" to make a draft visible on the public list.
-
-**Clearing the period:** send a period value representing the desired update according to the API's period handling. Omitting the field leaves it unchanged.
 
 The authorId cannot be changed by the client.
       `,
@@ -261,8 +256,7 @@ The authorId cannot be changed by the client.
     }),
     ApiForbiddenResponse({ description: 'Caller is not ADMIN.' }),
     ApiNotFoundResponse({
-      description:
-        'Report not found, or the provided period or sector does not exist.',
+      description: 'Report not found.',
     }),
     ApiBadRequestResponse({
       description: 'Invalid UUID, DTO validation failed, or PDF file is invalid.',

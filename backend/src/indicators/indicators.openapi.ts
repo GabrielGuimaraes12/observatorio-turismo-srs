@@ -10,8 +10,23 @@ import {
   ApiParam,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
-import { CreateIndicatorDto } from './create-indicators.dto.js';
-import { UpdateIndicatorDto } from './update-indicators.dto.js';
+
+const INDICATOR_INPUT_PROPERTIES = {
+  name: { type: 'string', minLength: 1, maxLength: 255 },
+  description: { type: 'string', maxLength: 500, nullable: true },
+  value: { type: 'number', minimum: 0 },
+  unit: { type: 'string', maxLength: 20, nullable: true },
+  published: { type: 'boolean' },
+  sectorId: { type: 'string', format: 'uuid' },
+  period: {
+    type: 'object',
+    required: ['startDate', 'endDate'],
+    properties: {
+      startDate: { type: 'string', format: 'date', example: '2026-01-01' },
+      endDate: { type: 'string', format: 'date', example: '2026-12-31' },
+    },
+  },
+};
 
 const INDICATOR_SCHEMA = {
   type: 'object',
@@ -41,10 +56,24 @@ export const ApiListIndicators = () =>
     ApiOperation({
       summary: 'List all indicators',
       description:
-        'Returns every indicator ordered by creation, including the related `sector` and `period` when present. Public endpoint — no authentication required.',
+        '`ADMIN` only. Returns published and unpublished indicators, most recent first, with their sector and period.',
     }),
     ApiOkResponse({
       description: 'Array of indicators',
+      schema: { type: 'array', items: INDICATOR_SCHEMA },
+    }),
+    ApiUnauthorizedResponse({ description: 'Missing or invalid bearer token, or inactive account' }),
+    ApiForbiddenResponse({ description: 'Caller is not ADMIN' }),
+  );
+
+export const ApiListPublishedIndicators = () =>
+  applyDecorators(
+    ApiOperation({
+      summary: 'List published indicators',
+      description: 'Public endpoint. Returns only published indicators, most recent first, with their sector and period.',
+    }),
+    ApiOkResponse({
+      description: 'Array of published indicators',
       schema: { type: 'array', items: INDICATOR_SCHEMA },
     }),
   );
@@ -55,7 +84,7 @@ export const ApiFindIndicator = () =>
     ApiOperation({
       summary: 'Find one indicator by id',
       description:
-        'Public endpoint. Includes the related `sector` and `period`.',
+        '`ADMIN` only. Includes the related sector and period for any indicator, including drafts.',
     }),
     ApiParam({ name: 'id', format: 'uuid', description: 'Indicator id' }),
     ApiOkResponse({
@@ -64,6 +93,8 @@ export const ApiFindIndicator = () =>
     }),
     ApiNotFoundResponse({ description: 'Indicator not found' }),
     ApiBadRequestResponse({ description: 'id is not a UUID' }),
+    ApiUnauthorizedResponse({ description: 'Missing or invalid bearer token, or inactive account' }),
+    ApiForbiddenResponse({ description: 'Caller is not ADMIN' }),
   );
 
 // ── POST /indicators ──────────────────────────────────────────────────────
@@ -74,14 +105,19 @@ export const ApiCreateIndicator = () =>
       description: `
 **Who can call:** \`ADMIN\` only.
 
-\`sectorId\` and \`periodId\` are required and must reference existing rows.
-If either id does not exist, the endpoint returns \`404\` naming the missing relation.
+\`sectorId\` must identify an existing sector. Send \`period.startDate\` and
+\`period.endDate\` in ISO format, with the start date before the end date.
+The API creates or reuses the period by its dates.
 
 \`value\` must be \`>= 0\`. \`published\` defaults to \`false\`.
       `,
     }),
     ApiBody({
-      type: CreateIndicatorDto,
+      schema: {
+        type: 'object',
+        required: ['name', 'value', 'sectorId', 'period'],
+        properties: INDICATOR_INPUT_PROPERTIES,
+      },
       examples: {
         full: {
           summary: 'Indicator with description and unit',
@@ -92,7 +128,7 @@ If either id does not exist, the endpoint returns \`404\` naming the missing rel
             unit: 'pessoas',
             published: true,
             sectorId: '11111111-1111-4111-8111-111111111111',
-            periodId: '22222222-2222-4222-8222-222222222222',
+            period: { startDate: '2026-01-01', endDate: '2026-12-31' },
           },
         },
         minimal: {
@@ -101,7 +137,7 @@ If either id does not exist, the endpoint returns \`404\` naming the missing rel
             name: 'Taxa de ocupação',
             value: 78.5,
             sectorId: '11111111-1111-4111-8111-111111111111',
-            periodId: '22222222-2222-4222-8222-222222222222',
+            period: { startDate: '2026-01-01', endDate: '2026-12-31' },
           },
         },
       },
@@ -113,9 +149,6 @@ If either id does not exist, the endpoint returns \`404\` naming the missing rel
     ApiUnauthorizedResponse({ description: 'Missing or invalid bearer token' }),
     ApiForbiddenResponse({ description: 'Caller is not ADMIN' }),
     ApiBadRequestResponse({ description: 'DTO validation failed' }),
-    ApiNotFoundResponse({
-      description: 'sectorId or periodId does not exist',
-    }),
   );
 
 // ── PATCH /indicators/:id ─────────────────────────────────────────────────
@@ -124,11 +157,11 @@ export const ApiUpdateIndicator = () =>
     ApiOperation({
       summary: 'Update an indicator',
       description:
-        '**Who can call:** `ADMIN` only. All fields are optional. If `sectorId` or `periodId` is provided, it must reference an existing row.',
+        '`ADMIN` only. Send only the fields to change. If sending `period`, include both dates. `published` controls visibility in the public list.',
     }),
     ApiParam({ name: 'id', format: 'uuid', description: 'Indicator id' }),
     ApiBody({
-      type: UpdateIndicatorDto,
+      schema: { type: 'object', properties: INDICATOR_INPUT_PROPERTIES },
       examples: {
         valueOnly: {
           summary: 'Update value only',
@@ -147,7 +180,7 @@ export const ApiUpdateIndicator = () =>
     ApiUnauthorizedResponse({ description: 'Missing or invalid bearer token' }),
     ApiForbiddenResponse({ description: 'Caller is not ADMIN' }),
     ApiNotFoundResponse({
-      description: 'Indicator, sectorId, or periodId not found',
+      description: 'Indicator not found',
     }),
     ApiBadRequestResponse({
       description: 'Invalid UUID or DTO validation failed',

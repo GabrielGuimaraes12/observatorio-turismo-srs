@@ -16,6 +16,10 @@ Crie um banco de testes separado no PostgreSQL do Compose. Execute o
 `createdb` uma vez por banco; para repetir com dados limpos, use outro nome
 no comando e na URL. Use apenas um banco descartável: ambas as suítes
 escrevem dados, e o Playwright cria um usuário administrador de teste.
+Se tiver configurado outra porta em `POSTGRES_PORT`, use a mesma porta na
+URL de testes. Se um passo falhar, corrija o erro antes de seguir.
+
+### macOS ou Linux
 
 ```bash
 docker compose up -d --wait postgres
@@ -30,6 +34,28 @@ cd ../frontend
 
 npx playwright install chromium
 npm run test:e2e
+```
+
+### Windows (PowerShell)
+
+Use uma janela dedicada para os testes, pois as variáveis abaixo ficam
+ativas até fechar esse terminal. Comece na raiz do repositório.
+
+```powershell
+docker compose up -d --wait postgres
+docker compose exec -T postgres createdb -U observatorio observatorio_e2e
+$env:E2E_DATABASE_URL = 'postgresql://observatorio:observatorio@localhost:5432/observatorio_e2e?schema=public'
+
+Set-Location backend
+$env:DATABASE_URL = $env:E2E_DATABASE_URL
+$env:JWT_SECRET = 'local-e2e-only'
+npx.cmd prisma migrate deploy --config prisma7.config.ts
+npm.cmd run test:e2e
+npm.cmd run build
+Set-Location ../frontend
+
+npx.cmd playwright install chromium
+npm.cmd run test:e2e
 ```
 
 No Linux, use `npx playwright install --with-deps chromium` se as

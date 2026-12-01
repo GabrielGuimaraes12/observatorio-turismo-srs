@@ -8,22 +8,21 @@ export function buildSwaggerConfig() {
         'API da plataforma do Observatório do Turismo de Santa Rita do Sapucaí.',
         '',
         '## Roles',
-        '`USER` < `BUSINESS` = `ADMIN` < `HR`',
+        'Access depends on the roles listed on each endpoint.',
         '',
         '- **USER** — public visitor, self-registers via `POST /auth/register`.',
-        '- **BUSINESS** — invited by an `ADMIN`. Manages their own content.',
-        '- **ADMIN** — invited by an `HR`. Manages `BUSINESS` and `USER` accounts.',
-        '- **HR** — highest privilege. Manages everything, including other `HR`s.',
+        '- **BUSINESS** — invited by an `ADMIN`. Can create and view their own report drafts.',
+        '- **ADMIN** — manages indicators, reports, sectors, periods, and `BUSINESS` and `USER` accounts.',
+        '- **HR** — manages user accounts and can invite `ADMIN` and `HR` accounts.',
         '',
         '## Authentication',
         'Guarded routes require `Authorization: Bearer <jwt>`.',
-        'Any `401` means: invalid token, expired token, or deactivated account.',
-        'Redirect to login. The API does not distinguish between them.',
+        'On guarded routes, `401` indicates missing or invalid authentication or an inactive account.',
         '',
         '## Errors',
         '| Status | Meaning |',
         '|---|---|',
-        '| 400 | Validation failed. `message` is `string[]`. |',
+        '| 400 | Invalid input. `message` can be a string or an array of validation messages. |',
         '| 401 | Auth failure. Redirect to login. |',
         '| 403 | Authenticated but insufficient role. |',
         '| 404 | Resource not found. |',
@@ -42,10 +41,10 @@ export function buildSwaggerConfig() {
     .addTag('Auth', 'Registration and login')
     .addTag('Invitations', 'Create, list, and revoke invitations')
     .addTag('Users', 'List, deactivate, reactivate users (HR and ADMIN only)')
-    .addTag('Reports', 'Public read, ADMIN-managed writes')
+    .addTag('Reports', 'Published reports are public. Draft access depends on role and authorship.')
     .addTag('Sectors', 'Public read, ADMIN-managed writes')
     .addTag('Periods', 'Public read, ADMIN-managed writes')
-    .addTag('Indicators', 'Public read, ADMIN-managed writes')
+    .addTag('Indicators', 'Public listing of published indicators. All other routes require ADMIN.')
     .addTag('Health', 'Health check')
     .build();
 }

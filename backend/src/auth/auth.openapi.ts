@@ -52,7 +52,7 @@ The client **cannot** choose its own role. Sending a \`role\` field returns \`40
 
 An invalid, expired, or already-used invitation token returns \`403\` **without creating the account and without consuming the token**. The invitee can retry with the correct email, or request a new invitation.
 
-An empty string \`invitationToken: ""\` is normalized to "absent" — it does not attempt to consume anything.
+An empty or whitespace-only invitation token is treated as absent.
       `,
     }),
     ApiBody({
@@ -81,7 +81,7 @@ An empty string \`invitationToken: ""\` is normalized to "absent" — it does no
             name: 'Bob',
             email: 'bob@smcelt.gov.br',
             password: 'Passw0rd!',
-            invitationToken: 'Kx7vB2qN9pR4mL8tY6wZ1aC5sD3fG0hJ',
+            invitationToken: '<token-from-invitation>',
           },
         },
       },
@@ -112,7 +112,7 @@ export const ApiLogin = () =>
       description: `
 Returns a JWT and the user. The token is the same value the frontend sends on every guarded request.
 
-**Note on deactivated accounts:** a deactivated account receives the same \`401\` "Invalid credentials" as a wrong password. The API does not distinguish them, to prevent email enumeration. The frontend should treat any \`401\` from this endpoint identically.
+Incorrect credentials or a deactivated account return \`401\`. With a correct password for an inactive account, the message is "Account is deactivated".
       `,
     }),
     ApiBody({
@@ -132,7 +132,6 @@ Returns a JWT and the user. The token is the same value the frontend sends on ev
       description: 'DTO validation failed (missing password, invalid email).',
     }),
     ApiUnauthorizedResponse({
-      description:
-        'Invalid credentials **or** deactivated account. The API does not distinguish them.',
+      description: 'Invalid credentials or deactivated account.',
     }),
   );
