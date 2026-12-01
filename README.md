@@ -9,6 +9,10 @@ NestJS e Prisma no backend e PostgreSQL 17 como banco de dados.
 Você precisa de Git, **Node.js 24** com npm (mesma versão principal usada no CI)
 e Docker com o comando `docker compose`.
 
+No Windows, use PowerShell. Nos exemplos abaixo, use `Copy-Item` no lugar
+de `cp` e `npm.cmd` no lugar de `npm` se o PowerShell bloquear `npm.ps1`.
+Abra o Docker Desktop antes de iniciar o banco.
+
 ```bash
 git clone https://github.com/GabrielGuimaraes12/observatorio-turismo-srs.git
 cd observatorio-turismo-srs
@@ -22,13 +26,23 @@ docker compose up -d --wait postgres
 cd backend
 npm run generate:prisma
 npm exec prisma migrate deploy -- --config prisma7.config.ts
+cd ..
 ```
 
-O `.env` da raiz configura o usuário, a senha e o banco do Compose. O
-`backend/.env` configura a API. Se alterar as credenciais do banco, ajuste
-também `DATABASE_URL` em `backend/.env`. As credenciais dos exemplos são
-para desenvolvimento local. Para outros ambientes, configure uma senha e um
-`JWT_SECRET` próprios. Não versione arquivos `.env` com credenciais.
+| Arquivo | Variáveis |
+| --- | --- |
+| `.env` | `POSTGRES_USER`, `POSTGRES_PASSWORD` e `POSTGRES_DB` inicializam o banco. `POSTGRES_PORT` é a porta no Mac ou PC, por padrão `5432`. |
+| `backend/.env` | `DATABASE_URL` conecta a API e o Prisma ao banco. `PORT` define a porta da API. `JWT_SECRET` assina os tokens, `JWT_EXPIRES_IN` define a validade e `INVITATION_TTL_HOURS` é opcional (72 horas por padrão para convites comuns). |
+| `frontend/.env.local` | `VITE_API_URL` é opcional. O padrão é `http://localhost:3000/api`. |
+
+Se a porta `5432` estiver ocupada, ajuste `POSTGRES_PORT` em `.env` para
+`5433` e use essa mesma porta na `DATABASE_URL` em `backend/.env` antes de
+iniciar o Compose. Se estiver rodando duas cópias do repositório, use também
+um `COMPOSE_PROJECT_NAME` diferente no `.env` de cada cópia para separar os
+volumes. O usuário, a senha e o nome do banco também precisam
+coincidir. As credenciais de exemplo são de desenvolvimento local. Mantenha
+os arquivos `.env` e as chaves reais fora do Git. Variáveis `VITE_*` são
+incluídas no frontend público e devem conter apenas valores públicos.
 
 ## Executar localmente
 
@@ -44,7 +58,9 @@ npm --prefix frontend run dev -- --strictPort
 
 - Portal: <http://localhost:5173>.
 - Swagger da API: <http://localhost:3000/api/docs>.
-- Saúde da API e do banco: `curl --fail http://localhost:3000/api/health`.
+- Saúde da API e do banco: abra <http://localhost:3000/api/health> e confira
+  `"status":"ok"` e `"database":"connected"`.
+- [Contrato da API](docs/api-contract.md).
 
 O frontend usa `http://localhost:3000/api` por padrão. Se alterar a porta
 da API, defina `VITE_API_URL` em `frontend/.env.local` com a URL completa,
@@ -78,10 +94,26 @@ docker compose --env-file .env.example config --quiet
 Para rodar as suítes que usam PostgreSQL e navegador, siga o
 [guia de testes ponta a ponta](docs/testes-e2e.md).
 
-O workflow [CI](.github/workflows/ci.yml) roda em PRs para `main` e em pushes
-na `main`. No GitHub, abra **Actions → CI → execução** para ver os logs de
-backend, frontend e Docker Compose. Os builds bem-sucedidos dos respectivos
-jobs ficam disponíveis em **Artifacts** por sete dias.
+Os builds ficam em `backend/dist` e `frontend/dist`. O workflow
+[CI](.github/workflows/ci.yml) roda em PRs e em pushes na `main`. No GitHub,
+abra **Actions → CI → execução** para ver os logs. Os builds ficam
+disponíveis em **Artifacts** por sete dias.
+
+Antes de aprovar um PR:
+
+- Confira os jobs **Backend**, **Frontend** e **Docker Compose** na aba **Checks**.
+  O backend roda lint, build, testes unitários, migrations e E2E com
+  PostgreSQL e Playwright. O frontend roda lint, build e os testes do Vitest.
+  O job Docker Compose valida a configuração com o `.env.example`.
+- Se houve mudança de configuração ou dependências, teste a instalação em
+  uma cópia limpa com os arquivos de exemplo.
+- Confira que o diff contém só valores de exemplo e referências a secrets.
+  Peça a revisão de outro integrante antes do merge.
+
+O CI de PR usa um PostgreSQL temporário e uma chave JWT de teste. Os secrets
+`CLOUDFLARE_API_TOKEN` e `CLOUDFLARE_ACCOUNT_ID` e a variável
+`CLOUDFLARE_PAGES_PROJECT` ficam nas configurações do GitHub Actions e são
+usados pelo job de publicação na `main`.
 
 ## Deploy do frontend
 

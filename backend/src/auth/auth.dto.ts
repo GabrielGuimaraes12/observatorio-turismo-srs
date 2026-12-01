@@ -1,4 +1,5 @@
 import { Transform } from 'class-transformer';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsEmail,
   IsIn,
@@ -10,13 +11,20 @@ import {
 } from 'class-validator';
 
 export class UserCreateDto {
+  @ApiProperty({ minLength: 2, maxLength: 60, example: 'Alice' })
   @IsString()
   @Length(2, 60)
   name: string;
 
+  @ApiProperty({ format: 'email', example: 'alice@example.com' })
   @IsEmail()
   email: string;
 
+  @ApiProperty({
+    minLength: 8,
+    description: 'Requires an uppercase letter, a number, and one of !@#$%^&*.',
+    example: 'Passw0rd!',
+  })
   @IsString()
   @MinLength(8)
   @Matches(/[A-Z]/, { message: 'A senha deve conter ao menos uma letra maiúscula' })
@@ -26,6 +34,9 @@ export class UserCreateDto {
   })
   password: string;
 
+  @ApiPropertyOptional({
+    description: 'Single-use invitation token. Omit it to register as USER.',
+  })
   @IsOptional()
   @Transform(({ value }) => (typeof value === 'string' && value.trim() === '' ? undefined : value))
   @IsString()
@@ -34,9 +45,11 @@ export class UserCreateDto {
 }
 
 export class UserLoginDto {
+  @ApiProperty({ format: 'email', example: 'alice@example.com' })
   @IsEmail()
   email: string;
 
+  @ApiProperty({ example: 'Passw0rd!' })
   @IsString()
   password: string;
 }

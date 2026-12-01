@@ -19,6 +19,7 @@ import { UpdateIndicatorDto } from './update-indicators.dto.js';
 import { IndicatorService } from './indicators.service.js';
 import {
   ApiListIndicators,
+  ApiListPublishedIndicators,
   ApiFindIndicator,
   ApiCreateIndicator,
   ApiUpdateIndicator,
@@ -42,6 +43,7 @@ export class IndicatorController {
 
   // Listagem pública: somente publicados
   @Get('public')
+  @ApiListPublishedIndicators()
   findPublished() {
     return this.indicatorService.findPublished();
   }
