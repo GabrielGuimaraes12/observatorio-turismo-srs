@@ -121,3 +121,8 @@ O GitHub Actions publica o artefato `frontend-build` no Cloudflare Pages
 quando os jobs de backend, frontend e Docker Compose passam em um push na
 `main`. No primeiro push bem-sucedido na `main` após a configuração, abra o endereço  
 `observatorio-turismo.pages.dev`. (Deploy do backend não foi feito)
+
+O passo **Check published frontend** abre `/` e `/relatorios` no endereço
+público e confere o JavaScript do build recém-publicado. Se o conteúdo ainda
+estiver propagando, o CI tenta novamente. Se a checagem continuar falhando,
+o job de deploy fica vermelho e indica o caminho que apresentou problema.
