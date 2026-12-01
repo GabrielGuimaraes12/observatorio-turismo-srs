@@ -1,10 +1,19 @@
 # Testes ponta a ponta
 
-O CI executa testes HTTP do backend contra um PostgreSQL real e testes no
-Chromium que validam o cadastro e a publicação de indicadores e relatórios.
-No navegador, uma sessão anônima confere que os rascunhos ficam ocultos, os
-dados aparecem ao publicar e somem ao retirar a publicação. O cenário de
-relatórios também confere setor, período e o PDF baixado.
+O CI executa testes HTTP do backend com PostgreSQL e os seguintes fluxos
+no Chromium, com a API e o banco reais:
+
+- Indicadores: login administrativo, cadastro, publicação, edição de um
+  indicador publicado, despublicação e exclusão. Os testes verificam o
+  dashboard e os filtros públicos por período e setor.
+- Relatórios: cadastro com upload de PDF, publicação, filtros públicos,
+  edição de um relatório publicado, visualização e download do PDF original
+  e retirada da publicação.
+
+Os testes recarregam o painel administrativo para conferir a persistência.
+Em outra sessão, sem login, verificam que as edições aparecem no portal e
+que a API oculta rascunhos. Para relatórios, conferem também o bloqueio do
+acesso direto aos metadados e ao PDF.
 
 ## Executar localmente
 
@@ -62,6 +71,12 @@ No Linux, use `npx playwright install --with-deps chromium` se as
 bibliotecas do navegador ainda não estiverem instaladas. Deixe as portas
 3000 e 5173 livres: o Playwright inicia a API e o Vite. Os rastros de falha
 ficam em `frontend/test-results`.
+
+O Playwright usa o Chromium completo em modo headless para exercitar o
+visualizador de PDF. O modo headless shell abriu uma aba em branco durante
+a validação da prévia. Se um cenário falhar no GitHub Actions, baixe
+`playwright-failure-traces` em **Artifacts** e abra o arquivo com
+`npx playwright show-trace caminho/trace.zip` dentro de `frontend`.
 
 Depois dos testes, com os servidores de teste encerrados, o banco pode ser
 removido com `docker compose exec -T postgres dropdb -U observatorio observatorio_e2e`

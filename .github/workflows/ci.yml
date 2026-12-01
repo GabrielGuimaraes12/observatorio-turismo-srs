@@ -80,8 +80,18 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       - name: Test publication in the browser
+        id: browser-tests
         working-directory: frontend
         run: E2E_DATABASE_URL="$DATABASE_URL" npm run test:e2e
+
+      - name: Upload browser test traces
+        if: failure() && steps.browser-tests.outcome == 'failure'
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-failure-traces
+          path: frontend/test-results/**/trace.zip
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Upload backend build
         uses: actions/upload-artifact@v7
