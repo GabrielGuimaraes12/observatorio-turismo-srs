@@ -179,3 +179,9 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           command: pages deploy frontend/dist --project-name=${{ vars.CLOUDFLARE_PAGES_PROJECT }} --branch=main
+
+      - name: Check published frontend
+        timeout-minutes: 2
+        env:
+          PAGES_SITE_URL: https://${{ vars.CLOUDFLARE_PAGES_PROJECT }}.pages.dev
+        run: node .github/scripts/check-pages.mjs
