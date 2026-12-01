@@ -8,9 +8,17 @@ const runId = randomUUID().slice(0, 8);
 const email = `admin-${runId}@example.com`;
 const password = 'E2e-Password-123!';
 const sector = `Setor E2E ${runId}`;
+const sectorId = randomUUID();
+const otherSector = `Outro setor E2E ${runId}`;
+const otherSectorId = randomUUID();
 const startDate = '2032-01-01';
 const endDate = '2032-12-31';
+const api = 'http://localhost:3000/api';
 const pdf = Buffer.from('%PDF-1.4\n%%EOF\n');
+const comparisons = [
+  { name: `Outro período ${runId}`, sectorId, period: { startDate: '2033-01-01', endDate: '2033-12-31' } },
+  { name: `Outro setor ${runId}`, sectorId: otherSectorId, period: { startDate, endDate } },
+];
 
 test.beforeAll(() => {
   // Seed only prerequisites; the actual data is entered through the admin UI.
@@ -19,7 +27,7 @@ test.beforeAll(() => {
     import bcrypt from 'bcrypt';
     import pg from 'pg';
 
-    const [email, password, sector] = process.argv.slice(1);
+    const [email, password, sectorId, sector, otherSectorId, otherSector] = process.argv.slice(1);
     const db = new pg.Client({ connectionString: process.env.E2E_DATABASE_URL });
     await db.connect();
     try {
@@ -28,13 +36,13 @@ test.beforeAll(() => {
         [randomUUID(), 'Admin E2E', email, await bcrypt.hash(password, 10), 'ADMIN'],
       );
       await db.query(
-        'INSERT INTO "Sector" ("id", "name", "updatedAt") VALUES ($1, $2, NOW())',
-        [randomUUID(), sector],
+        'INSERT INTO "Sector" ("id", "name", "updatedAt") VALUES ($1, $2, NOW()), ($3, $4, NOW())',
+        [sectorId, sector, otherSectorId, otherSector],
       );
     } finally {
       await db.end();
     }
-  `, email, password, sector], {
+  `, email, password, sectorId, sector, otherSectorId, otherSector], {
     cwd: fileURLToPath(new URL('../../backend/', import.meta.url)),
   });
 });
@@ -53,9 +61,16 @@ async function openPublicPage(page: Page, path: string, apiPath: string) {
     page.goto(path),
   ]);
   expect(response.ok(), `${apiPath}: HTTP ${response.status()}`).toBe(true);
+  return response;
 }
 
-test('o indicador só aparece ao público enquanto estiver publicado', async ({ page, browser }) => {
+async function adminHeaders(page: Page) {
+  const token = await page.evaluate(() => sessionStorage.getItem('authToken'));
+  expect(token).toBeTruthy();
+  return { Authorization: `Bearer ${token}` };
+}
+
+test('cadastrar, publicar, editar, despublicar e excluir um indicador', async ({ page, browser }) => {
   const name = `Visitantes E2E ${runId}`;
   await page.goto('/admin/indicadores');
   await page.getByRole('button', { name: '+ Novo indicador' }).click();
@@ -65,18 +80,39 @@ test('o indicador só aparece ao público enquanto estiver publicado', async ({ 
   await page.getByLabel('Setor', { exact: true }).selectOption({ label: sector });
   await page.locator('#indicator-start-date').fill(startDate);
   await page.locator('#indicator-end-date').fill(endDate);
-  await page.getByRole('button', { name: 'Salvar indicador' }).click();
+  const [created] = await Promise.all([
+    page.waitForResponse((response) =>
+      response.request().method() === 'POST' && response.url() === `${api}/indicators`),
+    page.getByRole('button', { name: 'Salvar indicador' }).click(),
+  ]);
+  expect(created.status()).toBe(201);
+  const { id, period } = await created.json();
 
   const row = page.getByRole('row').filter({ hasText: name });
   const publish = row.getByRole('button', { name: 'Publicar', exact: true });
+  await page.reload();
   await expect(publish).toBeVisible();
+
+  const headers = await adminHeaders(page);
+  for (const comparison of comparisons) {
+    const response = await page.request.post(`${api}/indicators`, {
+      headers,
+      data: { ...comparison, value: 50, published: true },
+    });
+    await expect(response).toBeOK();
+  }
 
   const visitor = await browser.newContext();
   try {
     const publicPage = await visitor.newPage();
-    const visit = () => openPublicPage(publicPage, '/indicadores', '/api/indicators/public');
-    const card = publicPage.getByRole('article').filter({ hasText: name });
-    await visit();
+    const visit = async () => {
+      const response = await openPublicPage(publicPage, '/indicadores', '/api/indicators/public');
+      return response.json();
+    };
+    const indicatorCard = (title: string) => publicPage.getByRole('article')
+      .filter({ has: publicPage.getByText(title, { exact: true }) });
+    const card = indicatorCard(name);
+    expect(await visit()).not.toContainEqual(expect.objectContaining({ id }));
     await expect(publicPage.getByRole('button', { name: 'Aplicar filtros' })).toBeVisible();
     await expect(card).toHaveCount(0);
 
@@ -85,16 +121,41 @@ test('o indicador só aparece ao público enquanto estiver publicado', async ({ 
     const unpublish = row.getByRole('button', { name: 'Remover publicação' });
     await expect(unpublish).toBeVisible();
     await visit();
+    await expect(card).toContainText('1234 visitantes');
+    await expect(indicatorCard(comparisons[0].name)).toBeVisible();
+    await expect(indicatorCard(comparisons[1].name)).toBeVisible();
+
+    await publicPage.getByLabel('Período', { exact: true }).selectOption({ label: period.name });
+    await publicPage.getByRole('button', { name: 'Aplicar filtros' }).click();
+    await expect(indicatorCard(comparisons[0].name)).toHaveCount(0);
+    await expect(indicatorCard(comparisons[1].name)).toBeVisible();
     await publicPage.getByLabel('Setor', { exact: true }).selectOption({ label: sector });
     await publicPage.getByRole('button', { name: 'Aplicar filtros' }).click();
+    await expect(indicatorCard(comparisons[1].name)).toHaveCount(0);
     await expect(card).toContainText('1234 visitantes');
+    await expect(publicPage.getByRole('application')).toBeVisible();
+
+    await row.getByRole('button', { name: `Editar ${name}` }).click();
+    await page.getByLabel('Valor', { exact: true }).fill('4321');
+    await page.getByRole('button', { name: 'Salvar indicador' }).click();
+    await expect(page.getByRole('status')).toHaveText('Indicador salvo.');
+    await page.reload();
+    await expect(unpublish).toBeVisible();
+    expect(await visit()).toContainEqual(expect.objectContaining({ id, value: 4321 }));
+    await expect(card).toContainText('4321 visitantes');
 
     page.once('dialog', (dialog) => dialog.accept());
     await unpublish.click();
     await expect(publish).toBeVisible();
-    await visit();
+    expect(await visit()).not.toContainEqual(expect.objectContaining({ id }));
     await expect(publicPage.getByRole('button', { name: 'Aplicar filtros' })).toBeVisible();
     await expect(card).toHaveCount(0);
+
+    page.once('dialog', (dialog) => dialog.accept());
+    await row.getByRole('button', { name: 'Excluir' }).click();
+    await expect(row).toHaveCount(0);
+    const deleted = await page.request.get(`${api}/indicators/${id}`, { headers });
+    expect(deleted.status()).toBe(404);
   } finally {
     await visitor.close();
   }
