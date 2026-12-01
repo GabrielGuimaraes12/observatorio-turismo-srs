@@ -11,7 +11,7 @@ if (!databaseUrl) {
 export default defineConfig({
   testDir: './e2e',
   testMatch: '**/*.pw.ts',
-  use: { baseURL: frontendUrl, trace: 'retain-on-failure' },
+  use: { baseURL: frontendUrl, channel: 'chromium', trace: 'retain-on-failure' },
   webServer: [
     {
       command: 'npm run start:prod',

@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
@@ -14,7 +15,9 @@ const otherSectorId = randomUUID();
 const startDate = '2032-01-01';
 const endDate = '2032-12-31';
 const api = 'http://localhost:3000/api';
-const pdf = Buffer.from('%PDF-1.4\n%%EOF\n');
+const pdf = readFileSync(
+  new URL('../public/reports/relatorio-turismo-demonstracao.pdf', import.meta.url),
+);
 const comparisons = [
   { name: `Outro período ${runId}`, sectorId, period: { startDate: '2033-01-01', endDate: '2033-12-31' } },
   { name: `Outro setor ${runId}`, sectorId: otherSectorId, period: { startDate, endDate } },
@@ -161,7 +164,7 @@ test('cadastrar, publicar, editar, despublicar e excluir um indicador', async ({
   }
 });
 
-test('o relatório publicado aparece com seus metadados e o PDF original', async ({ page, browser }) => {
+test('cadastrar e editar um relatório, publicar, abrir e baixar o PDF e despublicar', async ({ page, browser }) => {
   const name = `Relatório E2E ${runId}`;
   const description = 'Dados turísticos cadastrados pela administração.';
   await page.goto('/admin/relatorios');
@@ -186,20 +189,41 @@ test('o relatório publicado aparece com seus metadados e o PDF original', async
 
   const row = page.getByRole('row').filter({ hasText: name });
   const publish = row.getByRole('button', { name: 'Publicar', exact: true });
+  await page.reload();
   await expect(publish).toBeVisible();
+
+  const headers = await adminHeaders(page);
+  for (const comparison of comparisons) {
+    const response = await page.request.post(`${api}/reports`, {
+      headers,
+      multipart: {
+        title: comparison.name,
+        sectorId: comparison.sectorId,
+        period: JSON.stringify(comparison.period),
+        published: 'true',
+        file: { name: 'controle.pdf', mimeType: 'application/pdf', buffer: pdf },
+      },
+    });
+    await expect(response).toBeOK();
+  }
 
   const visitor = await browser.newContext();
   try {
     const publicPage = await visitor.newPage();
     const visit = async () => {
-      await openPublicPage(publicPage, '/relatorios', '/api/reports');
+      const response = await openPublicPage(publicPage, '/relatorios', '/api/reports');
       await expect(publicPage.getByText('Carregando relatórios...')).toHaveCount(0);
       await expect(publicPage.getByRole('alert')).toHaveCount(0);
+      return response.json();
     };
-    const card = publicPage.getByRole('article').filter({ hasText: name });
-    const pdfUrl = `http://localhost:3000/api/reports/${id}/pdf`;
-    await visit();
+    const reportCard = (title: string) => publicPage.getByRole('article')
+      .filter({ has: publicPage.getByRole('heading', { name: title, exact: true }) });
+    const card = reportCard(name);
+    const reportUrl = `${api}/reports/${id}`;
+    const pdfUrl = `${reportUrl}/pdf`;
+    expect(await visit()).not.toContainEqual(expect.objectContaining({ id }));
     await expect(card).toHaveCount(0);
+    expect((await visitor.request.get(reportUrl)).status()).toBe(404);
     expect((await visitor.request.get(pdfUrl)).status()).toBe(404);
 
     page.once('dialog', (dialog) => dialog.accept());
@@ -207,24 +231,58 @@ test('o relatório publicado aparece com seus metadados e o PDF original', async
     const unpublish = row.getByRole('button', { name: 'Remover publicação' });
     await expect(unpublish).toBeVisible();
     await visit();
+    await expect(reportCard(comparisons[0].name)).toBeVisible();
+    await expect(reportCard(comparisons[1].name)).toBeVisible();
     await publicPage.getByLabel('Período', { exact: true }).selectOption({ label: period.name });
+    await expect(reportCard(comparisons[0].name)).toHaveCount(0);
+    await expect(reportCard(comparisons[1].name)).toBeVisible();
     await publicPage.getByLabel('Setor', { exact: true }).selectOption({ label: sector });
+    await expect(reportCard(comparisons[1].name)).toHaveCount(0);
     await expect(card).toContainText(description);
     await expect(card).toContainText(sector);
     await expect(card).toContainText(period.name);
 
+    const newName = `Dados revisados ${runId}`;
+    const newDescription = 'Relatório atualizado após a publicação.';
+    await row.getByRole('button', { name: 'Editar' }).click();
+    await page.getByLabel('Nome do relatório').fill(newName);
+    await page.getByLabel('Descrição').fill(newDescription);
+    await page.getByRole('button', { name: 'Salvar', exact: true }).click();
+    const updatedRow = page.getByRole('row').filter({ hasText: newName });
+    const unpublishUpdated = updatedRow.getByRole('button', { name: 'Remover publicação' });
+    await expect(unpublishUpdated).toBeVisible();
+    await page.reload();
+    await expect(unpublishUpdated).toBeVisible();
+    expect(await visit()).toContainEqual(expect.objectContaining({
+      id, title: newName, description: newDescription, published: true,
+    }));
+    await expect(card).toHaveCount(0);
+    const updatedCard = reportCard(newName);
+    await expect(updatedCard).toContainText(newDescription);
+
+    const [popup, preview] = await Promise.all([
+      publicPage.waitForEvent('popup'),
+      publicPage.waitForResponse(pdfUrl),
+      updatedCard.getByRole('button', { name: 'Ver relatório' }).click(),
+    ]);
+    expect(preview.status()).toBe(200);
+    expect(preview.headers()['content-type']).toContain('application/pdf');
+    await expect(popup).toHaveURL(/^blob:/);
+    await popup.close();
+
     const [download] = await Promise.all([
       publicPage.waitForEvent('download'),
-      card.getByRole('button', { name: 'Baixar PDF' }).click(),
+      updatedCard.getByRole('button', { name: 'Baixar PDF' }).click(),
     ]);
-    expect(download.suggestedFilename()).toBe(`${name}.pdf`);
+    expect(download.suggestedFilename()).toBe(`${newName}.pdf`);
     expect(await readFile(await download.path())).toEqual(pdf);
 
     page.once('dialog', (dialog) => dialog.accept());
-    await unpublish.click();
-    await expect(publish).toBeVisible();
-    await visit();
-    await expect(card).toHaveCount(0);
+    await unpublishUpdated.click();
+    await expect(updatedRow.getByRole('button', { name: 'Publicar', exact: true })).toBeVisible();
+    expect(await visit()).not.toContainEqual(expect.objectContaining({ id }));
+    await expect(updatedCard).toHaveCount(0);
+    expect((await visitor.request.get(reportUrl)).status()).toBe(404);
     expect((await visitor.request.get(pdfUrl)).status()).toBe(404);
   } finally {
     await visitor.close();
