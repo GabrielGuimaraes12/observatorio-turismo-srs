@@ -19,6 +19,9 @@ dist/
 # Vite
 .vite/
 
+# Wrangler local cache
+.wrangler/
+
 # Test coverage output
 coverage/
 frontend/test-results/

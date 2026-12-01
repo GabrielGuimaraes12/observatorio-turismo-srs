@@ -82,3 +82,10 @@ O workflow [CI](.github/workflows/ci.yml) roda em PRs para `main` e em pushes
 na `main`. No GitHub, abra **Actions → CI → execução** para ver os logs de
 backend, frontend e Docker Compose. Os builds bem-sucedidos dos respectivos
 jobs ficam disponíveis em **Artifacts** por sete dias.
+
+## Deploy do frontend
+
+O GitHub Actions publica o artefato `frontend-build` no Cloudflare Pages
+quando os jobs de backend, frontend e Docker Compose passam em um push na
+`main`. No primeiro push bem-sucedido na `main` após a configuração, abra o endereço  
+`observatorio-turismo.pages.dev`. (Deploy do backend não foi feito)
